@@ -24,6 +24,14 @@ namespace StudentGradeApp {
         {
             InitializeComponent();
             encryptionKey = "";
+            
+            // If no students.txt exists, generate a small sample for the first run
+            if (!System::IO::File::Exists("students.txt")) {
+                DataGenerator::generateFile("students.txt", 15);
+            }
+            
+            LoadAndProcessFile("students.txt");
+            this->mainTextBox->Select(0, 0); // Deselect text
         }
 
     protected:
@@ -39,6 +47,7 @@ namespace StudentGradeApp {
         System::Windows::Forms::MenuStrip^ menuStrip1;
         System::Windows::Forms::ToolStripMenuItem^ fileToolStripMenuItem;
         System::Windows::Forms::ToolStripMenuItem^ readFromFileToolStripMenuItem;
+        System::Windows::Forms::ToolStripMenuItem^ generateDataToolStripMenuItem;
         System::Windows::Forms::ToolStripMenuItem^ saveToFileToolStripMenuItem;
         System::Windows::Forms::ToolStripMenuItem^ exitToolStripMenuItem;
         System::Windows::Forms::ToolStripMenuItem^ encryptionToolStripMenuItem;
@@ -58,6 +67,7 @@ namespace StudentGradeApp {
             this->menuStrip1 = (gcnew System::Windows::Forms::MenuStrip());
             this->fileToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
             this->readFromFileToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
+            this->generateDataToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
             this->saveToFileToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
             this->exitToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
             this->encryptionToolStripMenuItem = (gcnew System::Windows::Forms::ToolStripMenuItem());
@@ -84,8 +94,9 @@ namespace StudentGradeApp {
             // 
             // fileToolStripMenuItem
             // 
-            this->fileToolStripMenuItem->DropDownItems->AddRange(gcnew cli::array< System::Windows::Forms::ToolStripItem^  >(3) {
+            this->fileToolStripMenuItem->DropDownItems->AddRange(gcnew cli::array< System::Windows::Forms::ToolStripItem^  >(4) {
                 this->readFromFileToolStripMenuItem,
+                this->generateDataToolStripMenuItem,
                 this->saveToFileToolStripMenuItem, this->exitToolStripMenuItem
             });
             this->fileToolStripMenuItem->Name = L"fileToolStripMenuItem";
@@ -98,6 +109,13 @@ namespace StudentGradeApp {
             this->readFromFileToolStripMenuItem->Size = System::Drawing::Size(180, 22);
             this->readFromFileToolStripMenuItem->Text = L"Read from File...";
             this->readFromFileToolStripMenuItem->Click += gcnew System::EventHandler(this, &MyForm::readFromFileToolStripMenuItem_Click);
+            // 
+            // generateDataToolStripMenuItem
+            // 
+            this->generateDataToolStripMenuItem->Name = L"generateDataToolStripMenuItem";
+            this->generateDataToolStripMenuItem->Size = System::Drawing::Size(180, 22);
+            this->generateDataToolStripMenuItem->Text = L"Generate Sample Data...";
+            this->generateDataToolStripMenuItem->Click += gcnew System::EventHandler(this, &MyForm::generateDataToolStripMenuItem_Click);
             // 
             // saveToFileToolStripMenuItem
             // 
@@ -156,7 +174,7 @@ namespace StudentGradeApp {
             // 
             // openFileDialog1
             // 
-            this->openFileDialog1->FileName = L"openFileDialog1";
+            this->openFileDialog1->FileName = L"students.txt";
             this->openFileDialog1->Filter = L"Text files (*.txt)|*.txt|All files (*.*)|*.*";
             // 
             // saveFileDialog1
@@ -192,10 +210,6 @@ namespace StudentGradeApp {
         }
 
         private: System::Void setKeyToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e) {
-            // Simple input dialog would be better, but for brevity using a MessageBox or similar
-            // In a real app, you'd make a small popup form.
-            // Let's just use a hardcoded prompt for this example or a simple interaction.
-            // For now, I'll use a standard InputBox equivalent.
             String^ key = Microsoft::VisualBasic::Interaction::InputBox("Enter Encryption/Decryption Key:", "Security", encryptionKey, -1, -1);
             if (key->Length > 0) {
                 encryptionKey = key;
@@ -203,28 +217,79 @@ namespace StudentGradeApp {
             }
         }
 
-        private: System::Void readFromFileToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e) {
-            if (openFileDialog1->ShowDialog() == System::Windows::Forms::DialogResult::OK) {
-                try {
-                    std::string filePath = Utils::toStdString(openFileDialog1->FileName);
-                    std::ifstream fin(filePath, std::ios::binary);
-                    if (!fin) throw std::runtime_error("Could not open file.");
+        private: System::Void generateDataToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e) {
+            String^ countStr = Microsoft::VisualBasic::Interaction::InputBox("How many students to generate?", "Data Generation", "10", -1, -1);
+            int count = 0;
+            if (Int32::TryParse(countStr, count)) {
+                DataGenerator::generateFile("students.txt", count);
+                MessageBox::Show("Generated " + count + " students in 'students.txt'.", "Success");
+                // Automatically load it
+                LoadAndProcessFile("students.txt");
+            }
+        }
 
-                    std::stringstream buffer;
-                    buffer << fin.rdbuf();
-                    std::string content = buffer.str();
-                    fin.close();
+        private: void LoadAndProcessFile(std::string filePath) {
+            try {
+                std::ifstream fin(filePath, std::ios::binary);
+                if (!fin) throw std::runtime_error("Could not open file.");
 
-                    // Decrypt if key is set
-                    if (encryptionKey->Length > 0) {
-                        content = Utils::encryptDecrypt(content, Utils::toStdString(encryptionKey));
-                    }
+                std::stringstream buffer;
+                buffer << fin.rdbuf();
+                std::string content = buffer.str();
+                fin.close();
 
+                // Decrypt if key is set
+                if (encryptionKey->Length > 0) {
+                    content = Utils::encryptDecrypt(content, Utils::toStdString(encryptionKey));
+                }
+
+                // If content starts with "Name", it likely has a header. 
+                // Let's try to parse it using the Person class for "Connected" logic
+                std::stringstream ss(content);
+                std::string line;
+                std::getline(ss, line); // Read first line
+
+                std::vector<Person> students;
+                Person p;
+                
+                // If the first line is not a header, we need to reset the stream
+                if (line.find("Name") == std::string::npos && line.find("Surname") == std::string::npos) {
+                    ss.clear();
+                    ss.seekg(0);
+                }
+
+                while (ss >> p) {
+                    students.push_back(p);
+                }
+
+                if (students.empty()) {
+                    // Fallback to raw display if parsing failed
                     mainTextBox->Text = Utils::toManagedString(content);
                 }
-                catch (const std::exception& ex) {
-                    MessageBox::Show("Error reading file: " + Utils::toManagedString(ex.what()), "Error", MessageBoxButtons::OK, MessageBoxIcon::Error);
+                else {
+                    // Display processed results
+                    std::stringstream output;
+                    output << std::left << std::setw(15) << "Name" << std::setw(15) << "Surname" 
+                           << std::setw(10) << "Average" << std::setw(10) << "Median" << "\r\n";
+                    output << std::string(50, '-') << "\r\n";
+                    for (const auto& s : students) {
+                        output << std::left << std::setw(15) << s.getFirstName()
+                               << std::setw(15) << s.getSurname()
+                               << std::fixed << std::setprecision(2) 
+                               << std::setw(10) << s.calcAverage()
+                               << std::setw(10) << s.calcMedian() << "\r\n";
+                    }
+                    mainTextBox->Text = Utils::toManagedString(output.str());
                 }
+            }
+            catch (const std::exception& ex) {
+                MessageBox::Show("Error: " + Utils::toManagedString(ex.what()), "Error", MessageBoxButtons::OK, MessageBoxIcon::Error);
+            }
+        }
+
+        private: System::Void readFromFileToolStripMenuItem_Click(System::Object^ sender, System::EventArgs^ e) {
+            if (openFileDialog1->ShowDialog() == System::Windows::Forms::DialogResult::OK) {
+                LoadAndProcessFile(Utils::toStdString(openFileDialog1->FileName));
             }
         }
 

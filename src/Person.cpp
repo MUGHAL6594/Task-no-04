@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iomanip>
 #include <random>
+#include <sstream>
 
 Person::Person() : firstName_(""), surname_(""), exam_(0) {}
 
@@ -48,13 +49,18 @@ double Person::calcMedian() const {
 }
 
 std::istream& operator>>(std::istream& in, Person& p) {
-    in >> p.firstName_ >> p.surname_;
+    std::string line;
+    if (!std::getline(in, line) || line.empty()) return in;
+    
+    std::stringstream ss(line);
+    if (!(ss >> p.firstName_ >> p.surname_)) return in;
+    
     p.homework_.clear();
     int val;
-    while (in >> val) {
+    while (ss >> val) {
         p.homework_.push_back(val);
-        if (in.peek() == '\n' || in.peek() == EOF) break;
     }
+    
     if (!p.homework_.empty()) {
         p.exam_ = p.homework_.back();
         p.homework_.pop_back();

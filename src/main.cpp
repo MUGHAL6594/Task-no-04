@@ -1,3 +1,9 @@
+#using <System.dll>
+#using <System.Windows.Forms.dll>
+#using <System.Drawing.dll>
+#using <System.Data.dll>
+#using <Microsoft.VisualBasic.dll>
+#include <iomanip>
 #include "../include/MyForm.h"
 
 using namespace System;
